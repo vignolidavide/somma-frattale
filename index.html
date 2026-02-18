@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <title>Esploratore Frattale Professionale</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: -apple-system, system-ui, sans-serif; }
+        canvas { display: block; cursor: crosshair; }
+        
+        /* Pannelli UI */
+        .ui-panel { 
+            position: absolute; background: rgba(15, 15, 15, 0.95); 
+            border: 1px solid #007AFF; color: white; padding: 20px; 
+            border-radius: 12px; box-shadow: 0 0 25px rgba(0, 122, 255, 0.2);
+            z-index: 100; pointer-events: auto; /* Permette l'interazione */
+        }
+        #panel { top: 20px; left: 20px; width: 260px; }
+        #legend { bottom: 20px; left: 20px; width: 260px; border-color: #444; }
+
+        .grad {
+            height: 12px; width: 100%; 
+            background: linear-gradient(to right, #000, #001f3f, #007AFF, #ff007f, #ffffff);
+            margin-bottom: 8px; border-radius: 3px; border: 1px solid #333;
+        }
+        .legend-labels { display: flex; justify-content: space-between; font-size: 10px; color: #aaa; }
+
+        h2 { margin: 0 0 15px 0; font-size: 16px; color: #007AFF; text-transform: uppercase; }
+        label { display: block; font-size: 11px; color: #888; margin-bottom: 5px; }
+        input { 
+            width: 100%; box-sizing: border-box; padding: 8px; 
+            background: #111; border: 1px solid #333; color: white; border-radius: 5px;
+            font-size: 14px; margin-bottom: 15px; outline: none;
+        }
+        input:focus { border-color: #007AFF; }
+        button { 
+            width: 100%; padding: 10px; background: #007AFF; color: white; 
+            border: none; border-radius: 5px; cursor: pointer; font-weight: 600;
+        }
+        button:hover { background: #0056b3; }
+        .stats { margin-top: 15px; font-size: 11px; color: #666; line-height: 1.5; }
+        b { color: #007AFF; }
+    </style>
+</head>
+<body>
+
+<div id="panel" class="ui-panel">
+    <h2>Configurazione</h2>
+    <label>SOMMATORIA (n):</label>
+    <input type="number" id="valN" value="3" min="1" max="50">
+    <button id="btnUpdate">Aggiorna Geometria</button>
+    
+    <div class="stats">
+        Zoom: <b id="zoomStat">1.00e+0</b><br>
+        Centro: <b id="coordStat">(-0.5, 0)</b><br>
+        Iterazioni: <b>1000 (HD)</b><br>
+        <hr style="border:0; border-top:1px solid #333; margin:10px 0;">
+        <i>Tip: Click per zoom in, Shift+Click per zoom out</i>
+    </div>
+</div>
+
+<div id="legend" class="ui-panel">
+    <label style="color:#eee">Legenda Tempo di Fuga:</label>
+    <div class="grad"></div>
+    <div class="legend-labels">
+        <span>Stabile (Nero)</span>
+        <span>Lento</span>
+        <span>Veloce (Bianco)</span>
+    </div>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d', { alpha: false });
+
+let n = 3;
+let centerX = -0.5;
+let centerY = 0;
+let scale = 1.5;
+const maxIter = 1000; 
+
+function render() {
+    const dpr = window.devicePixelRatio || 2; 
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+
+    const imgData = ctx.createImageData(canvas.width, canvas.height);
+    const data = imgData.data;
+
+    for (let i = 0; i < canvas.width; i++) {
+        for (let j = 0; j < canvas.height; j++) {
+            let x0 = centerX + (i / dpr - w / 2) * (scale * 2 / w);
+            let y0 = centerY + (j / dpr - h / 2) * (scale * 2 / w);
+
+            let zr = 0, zi = 0;
+            let iter = 0;
+
+            while (zr*zr + zi*zi < 20 && iter < maxIter) {
+                let s_re = 0, s_im = 0;
+                let c_re = zr, c_im = zi;
+                for (let k = 1; k <= n; k++) {
+                    if (k > 1) {
+                        let tr = c_re * zr - c_im * zi;
+                        c_im = c_re * zi + c_im * zr;
+                        c_re = tr;
+                    }
+                    s_re += c_re;
+                    s_im += c_im;
+                }
+                zr = s_re + x0;
+                zi = s_im + y0;
+                iter++;
+            }
+
+            const idx = (j * canvas.width + i) * 4;
+            if (iter === maxIter) {
+                data[idx] = data[idx+1] = data[idx+2] = 0;
+            } else {
+                let log_zn = Math.log(zr*zr + zi*zi) / 2;
+                let nu = Math.log(log_zn / Math.log(2)) / Math.log(2);
+                let smooth = iter + 1 - nu;
+                data[idx] = Math.sin(0.06 * smooth + 0) * 127 + 128;
+                data[idx+1] = Math.sin(0.04 * smooth + 2) * 127 + 128;
+                data[idx+2] = Math.sin(0.08 * smooth + 4) * 127 + 128;
+            }
+            data[idx+3] = 255; 
+        }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    document.getElementById('zoomStat').innerText = (1/scale).toExponential(2);
+    document.getElementById('coordStat').innerText = `(${centerX.toFixed(3)}, ${centerY.toFixed(3)})`;
+}
+
+// GESTIONE EVENTI - FIX BUG SPARIZIONE
+document.getElementById('btnUpdate').addEventListener('click', (e) => {
+    e.stopPropagation(); // Impedisce allo zoom di attivarsi
+    n = parseInt(document.getElementById('valN').value) || 3;
+    render();
+});
+
+document.getElementById('valN').addEventListener('mousedown', (e) => {
+    e.stopPropagation(); // Impedisce allo zoom quando clicchi nel box numeri
+});
+
+window.addEventListener('mousedown', (e) => {
+    // Zoom attivo solo se clicchi FUORI dai pannelli UI
+    if (!e.target.closest('.ui-panel')) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        centerX += (e.clientX - w / 2) * (scale * 2 / w);
+        centerY += (e.clientY - h / 2) * (scale * 2 / w);
+        scale *= e.shiftKey ? 2 : 0.35;
+        render();
+    }
+});
+
+window.addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>
